@@ -5,7 +5,7 @@
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   const PRESET_SITES = ["Amazon", "楽天市場", "Yahoo!ショッピング", "ヨドバシ.com", "ビックカメラ", "価格.com", "メルカリ"];
-  const COLORS = ["#4f46e5", "#e11d48", "#059669", "#d97706", "#0891b2", "#7c3aed", "#db2777", "#65a30d"];
+  const COLORS = ["#2563eb", "#e11d48", "#059669", "#d97706", "#0891b2", "#7c3aed", "#db2777", "#65a30d"];
 
   const state = { user: null, products: [], prices: [], loaded: false };
   let chart = null;
