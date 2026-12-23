@@ -29,6 +29,10 @@
     const [, m, d] = s.split("-").map(Number);
     return `${m}/${d}`;
   };
+  const fmtDateTime = (iso) => {
+    const d = new Date(iso);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
   const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "");
 
   let toastTimer;
@@ -243,6 +247,7 @@
         <div class="label">いまの最安値</div>
         <div class="big">${low ? yen(low.price) : "—"}</div>
         <div class="sub">${low ? `${esc(low.site)}・${fmtDate(low.recorded_on)}` : "価格を記録するとここに表示されます"}</div>
+        ${p.last_checked_at ? `<div class="sub check">🤖 AIの最終チェック：${fmtDateTime(p.last_checked_at)}${p.last_check_note ? `<br>${esc(p.last_check_note)}` : ""}</div>` : `<div class="sub check">🤖 AIが毎日1回、価格を調べます</div>`}
         <div class="row">
           ${url ? `<a class="pill" href="${esc(url)}" target="_blank" rel="noopener">商品ページを開く ↗</a>` : ""}
         </div>
@@ -274,14 +279,14 @@
           <ul class="list">
             ${history.map((r) => `
               <li>
-                <div class="l-main"><div class="l-title">${yen(r.price)}</div>
-                <div class="l-sub">${fmtDate(r.recorded_on)}・${esc(r.site)}</div></div>
+                <div class="l-main"><div class="l-title">${yen(r.price)}${r.source === "ai" ? `<span class="tag ai">AI</span>` : `<span class="tag">手入力</span>`}</div>
+                <div class="l-sub">${fmtDate(r.recorded_on)}・${esc(r.site)}${safeUrl(r.source_url) ? `・<a href="${esc(r.source_url)}" target="_blank" rel="noopener">ページ↗</a>` : ""}</div></div>
                 <button class="icon-btn" data-del="${r.id}" aria-label="この記録を削除">🗑</button>
               </li>`).join("")}
           </ul>` : `<div class="l-sub" style="color:var(--muted)">まだ記録がありません</div>`}
       </section>
 
-      <button class="btn grad fab" id="add-price">＋ 価格を記録</button>`;
+      <button class="btn grad fab" id="add-price">＋ 手入力</button>`;
 
     app.querySelector("#back").addEventListener("click", () => { location.hash = "#/"; });
     app.querySelector("#edit").addEventListener("click", () => openProductSheet(p));
@@ -450,7 +455,7 @@
     const last = list[list.length - 1];
     const defSite = last ? last.site : siteOptions[0];
     const el = openSheet(`
-      <h3>価格を記録</h3>
+      <h3>価格を手入力で記録</h3>
       <form id="rform" novalidate>
         <div class="field">
           <label for="rsite">ショッピングサイト</label>
