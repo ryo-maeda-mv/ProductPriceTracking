@@ -33,12 +33,13 @@ def req(method, path, body=None, prefer=None):
 
 def cmd_list():
     products = req("GET", "/products?select=id,user_id,name,url,sites,last_checked_at&order=created_at")
-    prices = req("GET", "/prices?select=product_id,site,price,recorded_on,source&order=recorded_on.desc&limit=2000")
+    prices = req("GET", "/prices?select=product_id,site,condition,price,recorded_on,source&order=recorded_on.desc&limit=2000")
     for p in products:
         recent = {}
         for r in prices:
-            if r["product_id"] == p["id"] and r["site"] not in recent:
-                recent[r["site"]] = {"price": r["price"], "date": r["recorded_on"], "source": r["source"]}
+            key = r["site"] + ("（中古）" if r["condition"] == "used" else "")
+            if r["product_id"] == p["id"] and key not in recent:
+                recent[key] = {"price": r["price"], "date": r["recorded_on"], "source": r["source"]}
         p["latest_by_site"] = recent
     print(json.dumps({"today_jst": datetime.now(JST).date().isoformat(), "products": products}, ensure_ascii=False, indent=2))
 
@@ -49,8 +50,8 @@ def cmd_save(path):
     items = data if isinstance(data, list) else [data]
     today = datetime.now(JST).date().isoformat()
     products = {p["id"]: p for p in req("GET", "/products?select=id,user_id,name,sites")}
-    existing = req("GET", f"/prices?select=product_id,site&source=eq.ai&recorded_on=eq.{today}")
-    done = {(r["product_id"], r["site"]) for r in existing}
+    existing = req("GET", f"/prices?select=product_id,site,condition&source=eq.ai&recorded_on=eq.{today}")
+    done = {(r["product_id"], r["site"], r["condition"]) for r in existing}
     saved = skipped = 0
     for it in items:
         p = products.get(it.get("product_id"))
@@ -59,15 +60,16 @@ def cmd_save(path):
         rows = []
         for r in it.get("results", []):
             site, price, url = r.get("site"), r.get("price"), r.get("url")
-            ok = (isinstance(price, int) and 0 < price < 100_000_000 and site in p["sites"]
+            cond = r.get("condition", "new")
+            ok = (cond in ("new", "used") and isinstance(price, int) and 0 < price < 100_000_000 and site in p["sites"]
                   and isinstance(url, str) and url.startswith("https://"))
             if not ok:
                 print("  除外（形式が不正）:", r); skipped += 1; continue
-            if (p["id"], site) in done:
-                print("  除外（今日は記録済み）:", site); skipped += 1; continue
-            rows.append({"user_id": p["user_id"], "product_id": p["id"], "site": site, "price": price,
+            if (p["id"], site, cond) in done:
+                print("  除外（今日は記録済み）:", site, cond); skipped += 1; continue
+            rows.append({"user_id": p["user_id"], "product_id": p["id"], "site": site, "condition": cond, "price": price,
                          "recorded_on": today, "source": "ai", "source_url": url})
-            done.add((p["id"], site))
+            done.add((p["id"], site, cond))
         if rows:
             req("POST", "/prices", rows, prefer="return=minimal")
             saved += len(rows)

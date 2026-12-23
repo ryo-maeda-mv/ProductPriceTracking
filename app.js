@@ -4,7 +4,7 @@
   const { SUPABASE_URL, SUPABASE_KEY } = window.APP_CONFIG;
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  const PRESET_SITES = ["Amazon", "楽天市場", "Yahoo!ショッピング", "ヨドバシ.com", "ビックカメラ", "価格.com", "メルカリ"];
+  const PRESET_SITES = ["Amazon", "楽天市場", "Yahoo!ショッピング", "ヨドバシ.com", "ビックカメラ", "価格.com", "メルカリ", "AliExpress"];
   const COLORS = ["#2563eb", "#e11d48", "#059669", "#d97706", "#0891b2", "#7c3aed", "#db2777", "#65a30d"];
 
   const state = { user: null, products: [], prices: [], loaded: false };
@@ -70,10 +70,15 @@
 
   const pricesOf = (pid) => state.prices.filter((x) => x.product_id === pid);
 
-  // サイトごとの最新価格
+  const isUsed = (r) => r.condition === "used";
+  const seriesOf = (r) => (isUsed(r) ? `${r.site}（中古）` : r.site);
+  // 新品の記録があれば新品だけ、なければ中古を使う
+  const primary = (list) => (list.some((r) => !isUsed(r)) ? list.filter((r) => !isUsed(r)) : list);
+
+  // サイト（新品/中古）ごとの最新価格
   function latestBySite(list) {
     const m = new Map();
-    for (const r of list) m.set(r.site, r); // 古い順に並んでいるので最後が最新
+    for (const r of list) m.set(seriesOf(r), r); // 古い順に並んでいるので最後が最新
     return [...m.values()];
   }
   function lowestNow(list) {
@@ -91,7 +96,7 @@
     return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   }
   function trendBadge(list) {
-    const d = dailyMin(list);
+    const d = dailyMin(primary(list));
     if (d.length < 2) return "";
     const diff = d[d.length - 1][1] - d[d.length - 2][1];
     if (diff === 0) return `<span class="badge flat">変わらず</span>`;
@@ -100,7 +105,7 @@
     return `<span class="badge ${cls}">${arrow} ${yen(Math.abs(diff))}</span>`;
   }
   function sparkline(list) {
-    const d = dailyMin(list);
+    const d = dailyMin(primary(list));
     if (d.length < 2) return "";
     const vals = d.map((x) => x[1]);
     const min = Math.min(...vals), max = Math.max(...vals);
@@ -195,12 +200,12 @@
   function renderList() {
     const items = state.products.map((p) => {
       const list = pricesOf(p.id);
-      const low = lowestNow(list);
+      const low = lowestNow(primary(list));
       return `
         <a class="card product-card" href="#/p/${p.id}">
           <div class="info">
             <div class="name">${esc(p.name)}</div>
-            <div class="meta">${low ? `${esc(low.site)}・${fmtDate(low.recorded_on)} 更新` : "まだ価格の記録がありません"}</div>
+            <div class="meta">${low ? `${esc(seriesOf(low))}・${fmtDate(low.recorded_on)} 更新` : "まだ価格の記録がありません"}</div>
             <div class="price">${low ? yen(low.price) : "—"}${low ? `<span class="unit">最安</span>` : ""}${trendBadge(list)}</div>
           </div>
           ${sparkline(list)}
@@ -231,7 +236,9 @@
     const p = state.products.find((x) => x.id === id);
     if (!p) { location.hash = "#/"; return; }
     const list = pricesOf(id);
-    const low = lowestNow(list);
+    const newLow = lowestNow(list.filter((r) => !isUsed(r)));
+    const usedLow = lowestNow(list.filter(isUsed));
+    const low = newLow || usedLow;
     const latest = latestBySite(list).sort((a, b) => a.price - b.price);
     const history = [...list].reverse();
     const url = safeUrl(p.url);
@@ -244,9 +251,10 @@
       </header>
 
       <section class="hero">
-        <div class="label">いまの最安値</div>
+        <div class="label">いまの最安値${low ? (isUsed(low) ? "（中古）" : "（新品）") : ""}</div>
         <div class="big">${low ? yen(low.price) : "—"}</div>
         <div class="sub">${low ? `${esc(low.site)}・${fmtDate(low.recorded_on)}` : "価格を記録するとここに表示されます"}</div>
+        ${newLow && usedLow ? `<div class="sub">中古の最安：${yen(usedLow.price)}（${esc(usedLow.site)}）</div>` : ""}
         ${p.last_checked_at ? `<div class="sub check">🤖 AIの最終チェック：${fmtDateTime(p.last_checked_at)}${p.last_check_note ? `<br>${esc(p.last_check_note)}` : ""}</div>` : `<div class="sub check">🤖 AIが毎日1回、価格を調べます</div>`}
         <div class="row">
           ${url ? `<a class="pill" href="${esc(url)}" target="_blank" rel="noopener">商品ページを開く ↗</a>` : ""}
@@ -264,7 +272,7 @@
           <ul class="list">
             ${latest.map((r, i) => `
               <li>
-                <div class="l-main"><div class="l-title">${esc(r.site)}${i === 0 ? `<span class="best">最安</span>` : ""}</div>
+                <div class="l-main"><div class="l-title">${esc(r.site)}${isUsed(r) ? `<span class="tag used">中古</span>` : ""}${r === low ? `<span class="best">最安</span>` : ""}</div>
                 <div class="l-sub">${fmtDate(r.recorded_on)}</div></div>
                 <div class="l-price">${yen(r.price)}</div>
               </li>`).join("")}
@@ -279,7 +287,7 @@
           <ul class="list">
             ${history.map((r) => `
               <li>
-                <div class="l-main"><div class="l-title">${yen(r.price)}${r.source === "ai" ? `<span class="tag ai">AI</span>` : `<span class="tag">手入力</span>`}</div>
+                <div class="l-main"><div class="l-title">${yen(r.price)}${r.source === "ai" ? `<span class="tag ai">AI</span>` : `<span class="tag">手入力</span>`}${isUsed(r) ? `<span class="tag used">中古</span>` : ""}</div>
                 <div class="l-sub">${fmtDate(r.recorded_on)}・${esc(r.site)}${safeUrl(r.source_url) ? `・<a href="${esc(r.source_url)}" target="_blank" rel="noopener">ページ↗</a>` : ""}</div></div>
                 <button class="icon-btn" data-del="${r.id}" aria-label="この記録を削除">🗑</button>
               </li>`).join("")}
@@ -309,13 +317,18 @@
     const canvas = document.getElementById("chart");
     if (!canvas || !window.Chart) return;
     const dates = [...new Set(list.map((r) => r.recorded_on))].sort();
-    const siteNames = [...new Set([...sites, ...list.map((r) => r.site)])].filter((s) => list.some((r) => r.site === s));
+    const order = [...new Set([...sites, ...list.map((r) => r.site)])];
+    const siteNames = [...new Set(list.map(seriesOf))].sort((a, b) => {
+      const ra = list.find((r) => seriesOf(r) === a), rb = list.find((r) => seriesOf(r) === b);
+      return order.indexOf(ra.site) - order.indexOf(rb.site) || (isUsed(ra) ? 1 : 0) - (isUsed(rb) ? 1 : 0);
+    });
     const datasets = siteNames.map((s, i) => {
       const byDate = new Map();
-      for (const r of list) if (r.site === s) byDate.set(r.recorded_on, r.price);
+      for (const r of list) if (seriesOf(r) === s) byDate.set(r.recorded_on, r.price);
       const c = COLORS[i % COLORS.length];
       return {
         label: s,
+        borderDash: s.endsWith("（中古）") ? [6, 4] : [],
         data: dates.map((d) => (byDate.has(d) ? byDate.get(d) : null)),
         borderColor: c,
         backgroundColor: c,
@@ -468,6 +481,10 @@
           : `<input class="input" id="rsite-other" placeholder="例：Amazon" maxlength="40">`}
         </div>
         <div class="field">
+          <label for="rcond">状態</label>
+          <select class="input" id="rcond"><option value="new">新品</option><option value="used">中古</option></select>
+        </div>
+        <div class="field">
           <label for="rprice">価格（税込）</label>
           <div class="yen"><input class="input" id="rprice" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></div>
         </div>
@@ -498,7 +515,7 @@
       if (!priceStr || !Number.isInteger(price) || price < 0) { errEl.textContent = "価格を数字で入力してください"; return; }
       const btn = e.target.querySelector("button[type=submit]");
       btn.disabled = true;
-      const { data, error } = await sb.from("prices").insert({ product_id: p.id, site, price, recorded_on }).select().single();
+      const { data, error } = await sb.from("prices").insert({ product_id: p.id, site, price, recorded_on, condition: el.querySelector("#rcond").value }).select().single();
       btn.disabled = false;
       if (error) { errEl.textContent = errMsg(error); return; }
       state.prices.push(data);

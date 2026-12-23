@@ -53,3 +53,6 @@ alter table public.products add column if not exists last_check_note text;
 -- 毎日の価格収集（secret key）が読み書きできるようにする
 grant select, insert, update, delete on public.products to service_role;
 grant select, insert, update, delete on public.prices   to service_role;
+
+-- ===== 中古価格の記録（3回目） =====
+alter table public.prices add column if not exists condition text not null default 'new';
