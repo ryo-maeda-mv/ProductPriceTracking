@@ -31,6 +31,16 @@ def req(method, path, body=None, prefer=None):
         sys.exit(f"Supabase error {e.code}: {e.read().decode()[:500]}")
 
 
+def is_search_page(url):
+    """検索結果の一覧ページなど、個別の商品ページではないURLかどうか"""
+    from urllib.parse import urlparse
+    u = urlparse(url)
+    host, path = u.netloc.lower(), u.path.lower()
+    return (host.startswith("search.") or "/search" in path or path.startswith("/s/") or path == "/s"
+            or (host.endswith("rakuten.co.jp") and host != "item.rakuten.co.jp")
+            or "/c/" in path or "keyword=" in u.query.lower())
+
+
 def cmd_list():
     products = req("GET", "/products?select=id,user_id,name,url,sites,last_checked_at&order=created_at")
     prices = req("GET", "/prices?select=product_id,site,condition,price,recorded_on,source&order=recorded_on.desc&limit=2000")
@@ -65,6 +75,8 @@ def cmd_save(path):
                   and isinstance(url, str) and url.startswith("https://"))
             if not ok:
                 print("  除外（形式が不正）:", r); skipped += 1; continue
+            if is_search_page(url):
+                print("  除外（検索ページのURL）:", r); skipped += 1; continue
             if (p["id"], site, cond) in done:
                 print("  除外（今日は記録済み）:", site, cond); skipped += 1; continue
             rows.append({"user_id": p["user_id"], "product_id": p["id"], "site": site, "condition": cond, "price": price,
