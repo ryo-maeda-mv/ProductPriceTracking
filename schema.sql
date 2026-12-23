@@ -49,3 +49,7 @@ alter table public.prices   add column if not exists source text not null defaul
 alter table public.prices   add column if not exists source_url text;
 alter table public.products add column if not exists last_checked_at timestamptz;
 alter table public.products add column if not exists last_check_note text;
+
+-- 毎日の価格収集（secret key）が読み書きできるようにする
+grant select, insert, update, delete on public.products to service_role;
+grant select, insert, update, delete on public.prices   to service_role;
